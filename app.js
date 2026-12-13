@@ -1,414 +1,552 @@
-// Chronos - Kalender Tim Bersama dengan Sinkronisasi Database Real-Time
-const API_URL = '/api/db';
+// Chronos Calendar Client Engine (Live GitHub DB Sync)
+(function () {
+  'use strict';
 
-let currentDate = new Date();
-let selectedDate = new Date();
-let events = [];
-let activeCategory = 'all';
+  // State Management
+  const state = {
+    currentDate: new Date(),
+    selectedDateStr: formatYMD(new Date()),
+    events: [],
+    filterCategory: 'ALL',
+    isLoading: false,
+  };
 
-const monthNames = [
-  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
-];
+  // DOM Elements
+  const els = {
+    currentMonthYear: document.getElementById('currentMonthYear'),
+    monthBadge: document.getElementById('monthBadge'),
+    prevMonthBtn: document.getElementById('prevMonthBtn'),
+    nextMonthBtn: document.getElementById('nextMonthBtn'),
+    todayBtn: document.getElementById('todayBtn'),
+    calendarGrid: document.getElementById('calendarGrid'),
+    filterPills: document.getElementById('filterPills'),
+    selectedDayTitle: document.getElementById('selectedDayTitle'),
+    selectedDayKicker: document.getElementById('selectedDayKicker'),
+    selectedDayList: document.getElementById('selectedDayList'),
+    upcomingList: document.getElementById('upcomingList'),
+    totalCountPill: document.getElementById('totalCountPill'),
+    addModalOverlay: document.getElementById('addModalOverlay'),
+    openAddModalBtn: document.getElementById('openAddModalBtn'),
+    addQuickBtn: document.getElementById('addQuickBtn'),
+    closeModalBtn: document.getElementById('closeModalBtn'),
+    cancelModalBtn: document.getElementById('cancelModalBtn'),
+    addEventForm: document.getElementById('addEventForm'),
+    saveEventBtn: document.getElementById('saveEventBtn'),
+    syncStatus: document.getElementById('syncStatus'),
+    refreshBtn: document.getElementById('refreshBtn'),
+    toast: document.getElementById('toast'),
+    // Inputs
+    eventTitle: document.getElementById('eventTitle'),
+    eventDate: document.getElementById('eventDate'),
+    eventTime: document.getElementById('eventTime'),
+    eventCategory: document.getElementById('eventCategory'),
+    eventOrganizer: document.getElementById('eventOrganizer'),
+    eventNotes: document.getElementById('eventNotes'),
+  };
 
-const dayNames = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  const MONTH_NAMES_ID = [
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+  ];
 
-// Inisialisasi
-document.addEventListener('DOMContentLoaded', () => {
-  setupEventListeners();
-  renderCalendar();
-  updateSelectedDateUI();
-  fetchEvents();
-});
+  const DAY_NAMES_ID = [
+    'Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'
+  ];
 
-function setupEventListeners() {
-  document.getElementById('prevMonthBtn').addEventListener('click', () => {
-    currentDate.setMonth(currentDate.getMonth() - 1);
-    renderCalendar();
-  });
+  // Helper: Format Date YYYY-MM-DD
+  function formatYMD(d) {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
 
-  document.getElementById('nextMonthBtn').addEventListener('click', () => {
-    currentDate.setMonth(currentDate.getMonth() + 1);
-    renderCalendar();
-  });
+  // Helper: Format Indonesian readable date
+  function formatFullDateID(ymdStr) {
+    if (!ymdStr) return '';
+    const parts = ymdStr.split('-');
+    if (parts.length !== 3) return ymdStr;
+    const d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+    return `${DAY_NAMES_ID[d.getDay()]}, ${d.getDate()} ${MONTH_NAMES_ID[d.getMonth()]} ${d.getFullYear()}`;
+  }
 
-  document.getElementById('todayBtn').addEventListener('click', () => {
-    currentDate = new Date();
-    selectedDate = new Date();
-    renderCalendar();
-    updateSelectedDateUI();
-  });
+  // Toast notification
+  function showToast(message, type = 'normal') {
+    els.toast.textContent = message;
+    els.toast.className = `toast toast-${type}`;
+    els.toast.classList.remove('hidden');
+    setTimeout(() => {
+      els.toast.classList.add('hidden');
+    }, 3200);
+  }
 
-  // Modal handlers
-  const modal = document.getElementById('eventModal');
-  const openModal = (dateStr) => {
-    if (dateStr) {
-      document.getElementById('eventDate').value = dateStr;
+  // Sync Status Indication
+  function setSyncing(isSyncing) {
+    if (isSyncing) {
+      els.syncStatus.classList.add('syncing');
+      els.syncStatus.querySelector('.status-label').textContent = 'Menyinkronkan...';
     } else {
-      document.getElementById('eventDate').value = formatDateISO(selectedDate);
+      els.syncStatus.classList.remove('syncing');
+      els.syncStatus.querySelector('.status-label').textContent = 'Live Sync';
     }
-    modal.classList.add('active');
-    document.getElementById('eventTitle').focus();
-  };
+  }
 
-  const closeModal = () => {
-    modal.classList.remove('active');
-    document.getElementById('eventForm').reset();
-  };
+  // Fetch Database from /api/db (GitHub DB)
+  async function loadEvents() {
+    setSyncing(true);
+    try {
+      const res = await fetch('/api/db', { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      if (data && Array.isArray(data.rows)) {
+        state.events = data.rows.filter(r => r.title && r.date);
+      } else {
+        state.events = [];
+      }
+      renderAll();
+    } catch (err) {
+      console.error('Failed to fetch calendar db:', err);
+      showToast('Gagal menyinkronkan data: ' + err.message, 'error');
+    } finally {
+      setSyncing(false);
+    }
+  }
 
-  document.getElementById('openAddModalBtn').addEventListener('click', () => openModal());
-  document.getElementById('quickAddBtn').addEventListener('click', () => openModal(formatDateISO(selectedDate)));
-  document.getElementById('closeModalBtn').addEventListener('click', closeModal);
-  document.getElementById('cancelModalBtn').addEventListener('click', closeModal);
-
-  modal.addEventListener('click', (e) => {
-    if (e.target === modal) closeModal();
-  });
-
-  // Filter chips
-  document.querySelectorAll('.filter-chip').forEach(chip => {
-    chip.addEventListener('click', () => {
-      document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
-      chip.classList.add('active');
-      activeCategory = chip.dataset.cat;
-      renderCalendar();
-      renderDayEvents();
-      renderUpcomingEvents();
-    });
-  });
-
-  // Form submit
-  document.getElementById('eventForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const saveBtn = document.getElementById('saveEventBtn');
-    saveBtn.disabled = true;
-    saveBtn.innerText = 'Menyimpan...';
-
-    const newEvent = {
-      id: 'evt_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
-      title: document.getElementById('eventTitle').value.trim(),
-      date: document.getElementById('eventDate').value,
-      time: document.getElementById('eventTime').value || '00:00',
-      category: document.getElementById('eventCategory').value,
-      organizer: document.getElementById('eventOrganizer').value.trim() || 'Tim',
-      notes: document.getElementById('eventNotes').value.trim(),
-      created_at: new Date().toISOString()
-    };
+  // Save Event via POST /api/db
+  async function saveEvent(eventObj) {
+    setSyncing(true);
+    els.saveEventBtn.disabled = true;
+    els.saveEventBtn.querySelector('.spinner').classList.remove('hidden');
+    els.saveEventBtn.querySelector('.btn-label').textContent = 'Menyimpan...';
 
     try {
-      setSyncStatus(true, 'Menyimpan...');
-      const res = await fetch(API_URL, {
+      const res = await fetch('/api/db', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'append',
-          row: newEvent
+          row: eventObj
         })
       });
 
-      const json = await res.json();
-      if (json.ok) {
-        showToast('Agenda berhasil disimpan!', 'success');
-        closeModal();
-        await fetchEvents();
-      } else {
-        throw new Error(json.error || 'Gagal menyimpan');
+      const result = await res.json();
+      if (!res.ok || result.error) {
+        throw new Error(result.error || 'Gagal menyimpan agenda');
       }
+
+      showToast('Agenda berhasil disimpan!', 'success');
+      closeModal();
+      await loadEvents();
     } catch (err) {
-      console.error(err);
-      showToast('Gagal menyimpan agenda: ' + err.message, 'error');
+      console.error('Error saving event:', err);
+      showToast('Gagal menyimpan: ' + err.message, 'error');
     } finally {
-      saveBtn.disabled = false;
-      saveBtn.innerText = 'Simpan ke Kalender';
-      setSyncStatus(false, 'Tersinkronisasi');
+      els.saveEventBtn.disabled = false;
+      els.saveEventBtn.querySelector('.spinner').classList.add('hidden');
+      els.saveEventBtn.querySelector('.btn-label').textContent = 'Simpan ke Kalender';
+      setSyncing(false);
     }
-  });
-}
+  }
 
-function formatDateISO(d) {
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
+  // Delete Event via POST /api/db (replace rows)
+  async function deleteEvent(id) {
+    if (!confirm('Yakin ingin menghapus agenda ini?')) return;
+    setSyncing(true);
+    try {
+      const updatedRows = state.events.filter(e => e.id !== id);
+      const res = await fetch('/api/db', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'replace',
+          rows: updatedRows
+        })
+      });
 
-// Ambil data dari Shared Database
-async function fetchEvents() {
-  try {
-    setSyncStatus(true, 'Menyinkronkan...');
-    const res = await fetch(API_URL);
-    const json = await res.json();
-
-    if (json.ok && Array.isArray(json.rows)) {
-      events = json.rows.filter(r => r.title && r.date);
-    } else {
-      events = [];
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      showToast('Agenda berhasil dihapus', 'normal');
+      await loadEvents();
+    } catch (err) {
+      console.error('Error deleting event:', err);
+      showToast('Gagal menghapus: ' + err.message, 'error');
+    } finally {
+      setSyncing(false);
     }
-    renderCalendar();
-    renderDayEvents();
-    renderUpcomingEvents();
-  } catch (err) {
-    console.error('Fetch error:', err);
-    showToast('Koneksi ke database gagal', 'error');
-  } finally {
-    setSyncStatus(false, 'Tersinkronisasi');
-  }
-}
-
-// Hapus agenda
-async function deleteEvent(id) {
-  if (!confirm('Hapus agenda ini?')) return;
-  try {
-    setSyncStatus(true, 'Menghapus...');
-    const res = await fetch(API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'delete',
-        id: id
-      })
-    });
-    const json = await res.json();
-    if (json.ok) {
-      showToast('Agenda berhasil dihapus', 'success');
-      await fetchEvents();
-    }
-  } catch (err) {
-    console.error(err);
-    showToast('Gagal menghapus', 'error');
-  } finally {
-    setSyncStatus(false, 'Tersinkronisasi');
-  }
-}
-
-// Render Kalender Bulanan
-function renderCalendar() {
-  const year = currentDate.getFullYear();
-  const month = currentDate.getMonth();
-
-  document.getElementById('monthYearTitle').innerText = `${monthNames[month]} ${year}`;
-
-  const firstDayIndex = new Date(year, month, 1).getDay();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const prevMonthDays = new Date(year, month, 0).getDate();
-
-  const grid = document.getElementById('daysGrid');
-  grid.innerHTML = '';
-
-  const todayStr = formatDateISO(new Date());
-  const selectedStr = formatDateISO(selectedDate);
-
-  // Hari bulan sebelumnya
-  for (let i = firstDayIndex - 1; i >= 0; i--) {
-    const dayNum = prevMonthDays - i;
-    const cell = createDayCell(new Date(year, month - 1, dayNum), true);
-    grid.appendChild(cell);
   }
 
-  // Hari bulan sekarang
-  for (let day = 1; day <= daysInMonth; day++) {
-    const dateObj = new Date(year, month, day);
-    const dateStr = formatDateISO(dateObj);
-    const isToday = (dateStr === todayStr);
-    const isSelected = (dateStr === selectedStr);
-    const cell = createDayCell(dateObj, false, isToday, isSelected);
-    grid.appendChild(cell);
-  }
+  // Render Calendar Grid
+  function renderCalendarGrid() {
+    const year = state.currentDate.getFullYear();
+    const month = state.currentDate.getMonth();
 
-  // Lengkapi sisa grid sampai kelipatan 7
-  const totalRendered = firstDayIndex + daysInMonth;
-  const nextDays = (7 - (totalRendered % 7)) % 7;
-  for (let day = 1; day <= nextDays; day++) {
-    const cell = createDayCell(new Date(year, month + 1, day), true);
-    grid.appendChild(cell);
-  }
-}
+    els.currentMonthYear.textContent = `${MONTH_NAMES_ID[month]} ${year}`;
 
-function createDayCell(dateObj, isOtherMonth, isToday = false, isSelected = false) {
-  const cell = document.createElement('div');
-  cell.className = 'day-cell';
-  if (isOtherMonth) cell.classList.add('other-month');
-  if (isToday) cell.classList.add('is-today');
-  if (isSelected) cell.classList.add('is-selected');
-
-  const dateStr = formatDateISO(dateObj);
-
-  const numSpan = document.createElement('span');
-  numSpan.className = 'day-num';
-  numSpan.innerText = dateObj.getDate();
-  cell.appendChild(numSpan);
-
-  // Ambil agenda di tanggal ini
-  const dayEvts = events.filter(e => {
-    const matchDate = (e.date === dateStr);
-    const matchCat = (activeCategory === 'all' || e.category === activeCategory);
-    return matchDate && matchCat;
-  });
-
-  if (dayEvts.length > 0) {
-    const evtsContainer = document.createElement('div');
-    evtsContainer.className = 'day-events';
-
-    dayEvts.slice(0, 3).forEach(evt => {
-      const pill = document.createElement('div');
-      pill.className = `event-pill pill-${(evt.category || 'meeting').toLowerCase()}`;
-      pill.innerText = `${evt.time ? evt.time + ' ' : ''}${evt.title}`;
-      evtsContainer.appendChild(pill);
+    // Filter events by selected category
+    const activeEvents = state.events.filter(e => {
+      if (state.filterCategory === 'ALL') return true;
+      return (e.category || '').toLowerCase() === state.filterCategory.toLowerCase();
     });
 
-    if (dayEvts.length > 3) {
-      const more = document.createElement('div');
-      more.className = 'more-pill';
-      more.innerText = `+${dayEvts.length - 3} lainnya`;
-      evtsContainer.appendChild(more);
+    // Count this month's events
+    const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
+    const thisMonthEvents = activeEvents.filter(e => (e.date || '').startsWith(monthPrefix));
+    els.monthBadge.textContent = `${thisMonthEvents.length} Agenda Bulan Ini`;
+
+    els.calendarGrid.innerHTML = '';
+
+    // First day of current month (0: Sunday, 1: Monday, ...)
+    const firstDay = new Date(year, month, 1);
+    const startingDay = firstDay.getDay();
+
+    // Total days in current month
+    const totalDays = new Date(year, month + 1, 0).getDate();
+
+    // Days in previous month
+    const prevMonthDays = new Date(year, month, 0).getDate();
+
+    const todayStr = formatYMD(new Date());
+
+    // 1. Previous month trailing days
+    for (let i = startingDay - 1; i >= 0; i--) {
+      const dayNum = prevMonthDays - i;
+      const prevDate = new Date(year, month - 1, dayNum);
+      const ymd = formatYMD(prevDate);
+      appendDayCell(dayNum, ymd, true, todayStr, activeEvents);
     }
 
-    cell.appendChild(evtsContainer);
-  }
-
-  cell.addEventListener('click', () => {
-    selectedDate = dateObj;
-    if (isOtherMonth) {
-      currentDate = new Date(dateObj.getFullYear(), dateObj.getMonth(), 1);
+    // 2. Current month days
+    for (let day = 1; day <= totalDays; day++) {
+      const curDate = new Date(year, month, day);
+      const ymd = formatYMD(curDate);
+      appendDayCell(day, ymd, false, todayStr, activeEvents);
     }
-    renderCalendar();
-    updateSelectedDateUI();
-    renderDayEvents();
-  });
 
-  return cell;
-}
-
-function updateSelectedDateUI() {
-  const dayIndex = selectedDate.getDay();
-  const dateNum = selectedDate.getDate();
-  const monthName = monthNames[selectedDate.getMonth()];
-  const year = selectedDate.getFullYear();
-
-  document.getElementById('sidebarWeekday').innerText = dayNames[dayIndex];
-  document.getElementById('sidebarFullDate').innerText = `${dateNum} ${monthName} ${year}`;
-}
-
-function renderDayEvents() {
-  const list = document.getElementById('dayEventsList');
-  list.innerHTML = '';
-
-  const selectedStr = formatDateISO(selectedDate);
-  const dayEvts = events.filter(e => {
-    const matchDate = (e.date === selectedStr);
-    const matchCat = (activeCategory === 'all' || e.category === activeCategory);
-    return matchDate && matchCat;
-  });
-
-  if (dayEvts.length === 0) {
-    list.innerHTML = `
-      <div class="empty-state">
-        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-        <p>Belum ada agenda pada tanggal ini</p>
-      </div>
-    `;
-    return;
+    // 3. Next month leading days to complete the 7-col grid (up to 35 or 42 cells)
+    const filledCells = startingDay + totalDays;
+    const remaining = (filledCells % 7 === 0) ? 0 : 7 - (filledCells % 7);
+    for (let day = 1; day <= remaining; day++) {
+      const nextDate = new Date(year, month + 1, day);
+      const ymd = formatYMD(nextDate);
+      appendDayCell(day, ymd, true, todayStr, activeEvents);
+    }
   }
 
-  // Urutkan berdasarkan waktu
-  dayEvts.sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  function appendDayCell(dayNum, ymd, isOtherMonth, todayStr, allEvents) {
+    const dayEvents = allEvents.filter(e => e.date === ymd);
 
-  dayEvts.forEach(evt => {
-    const card = document.createElement('div');
-    card.className = 'event-card';
+    const cell = document.createElement('div');
+    cell.className = 'calendar-day-cell';
+    if (isOtherMonth) cell.classList.add('other-month');
+    if (ymd === todayStr) cell.classList.add('is-today');
+    if (ymd === state.selectedDateStr) cell.classList.add('is-selected');
 
-    const catClass = `cat-${(evt.category || 'meeting').toLowerCase()}`;
+    // Day Header
+    const topRow = document.createElement('div');
+    topRow.className = 'day-num-row';
 
-    card.innerHTML = `
-      <div class="card-top">
-        <span class="card-cat ${catClass}">${evt.category || 'Meeting'}</span>
-        <div style="display:flex; align-items:center; gap:8px;">
-          <span class="card-time">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-            ${evt.time || 'Sepanjang hari'}
-          </span>
-          <button class="delete-btn" title="Hapus Agenda" onclick="deleteEvent('${evt.id}')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-          </button>
+    const numSpan = document.createElement('span');
+    numSpan.className = 'day-number';
+    numSpan.textContent = dayNum;
+    topRow.appendChild(numSpan);
+
+    if (dayEvents.length > 0) {
+      const countSpan = document.createElement('span');
+      countSpan.className = 'day-event-count';
+      countSpan.textContent = `${dayEvents.length}`;
+      topRow.appendChild(countSpan);
+    }
+
+    cell.appendChild(topRow);
+
+    // Event chips container
+    const chipsWrap = document.createElement('div');
+    chipsWrap.className = 'cell-events';
+
+    // Show up to 2 chips
+    const visibleEvents = dayEvents.slice(0, 2);
+    visibleEvents.forEach(ev => {
+      const chip = document.createElement('div');
+      chip.className = `event-chip cat-${ev.category || 'Meeting'}`;
+      chip.title = `${ev.time ? ev.time + ' ' : ''}${ev.title}`;
+      chip.textContent = ev.title;
+      chipsWrap.appendChild(chip);
+    });
+
+    if (dayEvents.length > 2) {
+      const more = document.createElement('span');
+      more.className = 'cell-more-badge';
+      more.textContent = `+${dayEvents.length - 2} lagi`;
+      chipsWrap.appendChild(more);
+    }
+
+    cell.appendChild(chipsWrap);
+
+    // Click handler to select date
+    cell.addEventListener('click', () => {
+      state.selectedDateStr = ymd;
+      renderCalendarGrid();
+      renderSelectedDayList();
+    });
+
+    els.calendarGrid.appendChild(cell);
+  }
+
+  // Render Selected Day Sidebar List
+  function renderSelectedDayList() {
+    els.selectedDayTitle.textContent = formatFullDateID(state.selectedDateStr);
+
+    const dayEvents = state.events.filter(e => {
+      const matchesDate = e.date === state.selectedDateStr;
+      if (!matchesDate) return false;
+      if (state.filterCategory === 'ALL') return true;
+      return (e.category || '').toLowerCase() === state.filterCategory.toLowerCase();
+    });
+
+    els.selectedDayList.innerHTML = '';
+
+    if (dayEvents.length === 0) {
+      els.selectedDayList.innerHTML = `
+        <div class="empty-state">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke-width="1.5">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+          </svg>
+          <p>Tidak ada agenda di tanggal ini.</p>
         </div>
-      </div>
-      <div class="card-title">${escapeHTML(evt.title)}</div>
-      ${evt.organizer ? `<div class="card-organizer">PIC: ${escapeHTML(evt.organizer)}</div>` : ''}
-      ${evt.notes ? `<div class="card-notes">${escapeHTML(evt.notes)}</div>` : ''}
-    `;
-    list.appendChild(card);
-  });
-}
+      `;
+      return;
+    }
 
-function renderUpcomingEvents() {
-  const list = document.getElementById('upcomingList');
-  const countBadge = document.getElementById('upcomingCount');
-  list.innerHTML = '';
-
-  const todayStr = formatDateISO(new Date());
-
-  const upcoming = events
-    .filter(e => e.date >= todayStr && (activeCategory === 'all' || e.category === activeCategory))
-    .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || ''))
-    .slice(0, 5);
-
-  countBadge.innerText = upcoming.length;
-
-  if (upcoming.length === 0) {
-    list.innerHTML = `
-      <div class="empty-state" style="padding:1rem;">
-        <p>Tidak ada agenda mendatang</p>
-      </div>
-    `;
-    return;
+    dayEvents.forEach(ev => {
+      els.selectedDayList.appendChild(createAgendaCard(ev));
+    });
   }
 
-  upcoming.forEach(evt => {
+  // Render Upcoming All List
+  function renderUpcomingList() {
+    const activeEvents = state.events.filter(e => {
+      if (state.filterCategory === 'ALL') return true;
+      return (e.category || '').toLowerCase() === state.filterCategory.toLowerCase();
+    });
+
+    // Sort by date & time ascending
+    const sorted = [...activeEvents].sort((a, b) => {
+      const keyA = (a.date || '') + ' ' + (a.time || '');
+      const keyB = (b.date || '') + ' ' + (b.time || '');
+      return keyA.localeCompare(keyB);
+    });
+
+    els.totalCountPill.textContent = sorted.length;
+    els.upcomingList.innerHTML = '';
+
+    if (sorted.length === 0) {
+      els.upcomingList.innerHTML = `
+        <div class="empty-state">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke-width="1.5">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+          </svg>
+          <p>Belum ada agenda tersimpan di cloud.</p>
+        </div>
+      `;
+      return;
+    }
+
+    sorted.slice(0, 15).forEach(ev => {
+      els.upcomingList.appendChild(createAgendaCard(ev, true));
+    });
+  }
+
+  // Create Agenda Card DOM
+  function createAgendaCard(ev, showDateBadge = false) {
     const card = document.createElement('div');
-    card.className = 'event-card';
-    const catClass = `cat-${(evt.category || 'meeting').toLowerCase()}`;
+    card.className = 'agenda-card';
 
-    const dateParts = evt.date.split('-');
-    const formattedDate = `${dateParts[2]}/${dateParts[1]}/${dateParts[0]}`;
+    const top = document.createElement('div');
+    top.className = 'agenda-card-top';
 
-    card.innerHTML = `
-      <div class="card-top">
-        <span class="card-cat ${catClass}">${evt.category || 'Meeting'}</span>
-        <span class="card-time">${formattedDate} • ${evt.time || 'All day'}</span>
-      </div>
-      <div class="card-title" style="font-size:0.875rem;">${escapeHTML(evt.title)}</div>
+    const tag = document.createElement('span');
+    tag.className = `agenda-tag cat-${ev.category || 'Meeting'}`;
+    tag.textContent = ev.category || 'Meeting';
+    top.appendChild(tag);
+
+    const actions = document.createElement('div');
+    actions.className = 'agenda-actions';
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'btn-del';
+    delBtn.title = 'Hapus agenda';
+    delBtn.innerHTML = `
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="3 6 5 6 21 6"></polyline>
+        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+      </svg>
     `;
-    list.appendChild(card);
-  });
-}
+    delBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      deleteEvent(ev.id);
+    });
+    actions.appendChild(delBtn);
 
-function setSyncStatus(isSyncing, text) {
-  const el = document.getElementById('syncStatus');
-  const txt = document.getElementById('syncText');
-  if (isSyncing) {
-    el.classList.add('syncing');
-  } else {
-    el.classList.remove('syncing');
+    top.appendChild(actions);
+    card.appendChild(top);
+
+    const title = document.createElement('h4');
+    title.className = 'agenda-card-title';
+    title.textContent = ev.title;
+    card.appendChild(title);
+
+    const meta = document.createElement('div');
+    meta.className = 'agenda-card-meta';
+
+    if (showDateBadge && ev.date) {
+      const dateMeta = document.createElement('span');
+      dateMeta.className = 'meta-item';
+      dateMeta.innerHTML = `
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+          <line x1="16" y1="2" x2="16" y2="6"></line>
+          <line x1="8" y1="2" x2="8" y2="6"></line>
+        </svg>
+        ${ev.date}
+      `;
+      meta.appendChild(dateMeta);
+    }
+
+    if (ev.time) {
+      const timeMeta = document.createElement('span');
+      timeMeta.className = 'meta-item';
+      timeMeta.innerHTML = `
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"></circle>
+          <polyline points="12 6 12 12 16 14"></polyline>
+        </svg>
+        ${ev.time}
+      `;
+      meta.appendChild(timeMeta);
+    }
+
+    if (ev.organizer) {
+      const picMeta = document.createElement('span');
+      picMeta.className = 'meta-item';
+      picMeta.innerHTML = `
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+          <circle cx="12" cy="7" r="4"></circle>
+        </svg>
+        ${ev.organizer}
+      `;
+      meta.appendChild(picMeta);
+    }
+
+    card.appendChild(meta);
+
+    if (ev.notes) {
+      const notes = document.createElement('p');
+      notes.className = 'agenda-card-notes';
+      notes.textContent = ev.notes;
+      card.appendChild(notes);
+    }
+
+    return card;
   }
-  txt.innerText = text;
-}
 
-function showToast(msg, type = 'info') {
-  const container = document.getElementById('toastContainer');
-  const toast = document.createElement('div');
-  toast.className = `toast ${type}`;
-  toast.innerText = msg;
-  container.appendChild(toast);
-  setTimeout(() => toast.remove(), 3500);
-}
+  function renderAll() {
+    renderCalendarGrid();
+    renderSelectedDayList();
+    renderUpcomingList();
+  }
 
-function escapeHTML(str) {
-  if (!str) return '';
-  return str.replace(/[&<>'"]/g, tag => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    "'": '&#39;',
-    '"': '&quot;'
-  }[tag] || tag));
-}
+  // Modal Handlers
+  function openModal(defaultDate = null) {
+    els.eventDate.value = defaultDate || state.selectedDateStr || formatYMD(new Date());
+    els.eventTitle.value = '';
+    els.eventNotes.value = '';
+    els.addModalOverlay.classList.add('active');
+    setTimeout(() => els.eventTitle.focus(), 100);
+  }
+
+  function closeModal() {
+    els.addModalOverlay.classList.remove('active');
+  }
+
+  // Event Listeners
+  els.prevMonthBtn.addEventListener('click', () => {
+    state.currentDate.setMonth(state.currentDate.getMonth() - 1);
+    renderCalendarGrid();
+  });
+
+  els.nextMonthBtn.addEventListener('click', () => {
+    state.currentDate.setMonth(state.currentDate.getMonth() + 1);
+    renderCalendarGrid();
+  });
+
+  els.todayBtn.addEventListener('click', () => {
+    state.currentDate = new Date();
+    state.selectedDateStr = formatYMD(new Date());
+    renderAll();
+  });
+
+  els.openAddModalBtn.addEventListener('click', () => openModal());
+  els.addQuickBtn.addEventListener('click', () => openModal(state.selectedDateStr));
+  els.closeModalBtn.addEventListener('click', closeModal);
+  els.cancelModalBtn.addEventListener('click', closeModal);
+
+  els.addModalOverlay.addEventListener('click', (e) => {
+    if (e.target === els.addModalOverlay) closeModal();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && els.addModalOverlay.classList.contains('active')) {
+      closeModal();
+    }
+  });
+
+  // Filter Buttons Click
+  els.filterPills.addEventListener('click', (e) => {
+    const chip = e.target.closest('.filter-chip');
+    if (!chip) return;
+    document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    state.filterCategory = chip.dataset.category || 'ALL';
+    renderAll();
+  });
+
+  // Form Submit
+  els.addEventForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = els.eventTitle.value.trim();
+    const date = els.eventDate.value;
+    const time = els.eventTime.value;
+    const category = els.eventCategory.value;
+    const organizer = els.eventOrganizer.value.trim();
+    const notes = els.eventNotes.value.trim();
+
+    if (!title || !date) {
+      alert('Judul dan tanggal wajib diisi');
+      return;
+    }
+
+    const newEvent = {
+      id: 'ev_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+      title,
+      date,
+      time,
+      category,
+      organizer,
+      notes,
+      created_at: new Date().toISOString()
+    };
+
+    await saveEvent(newEvent);
+  });
+
+  els.refreshBtn.addEventListener('click', () => {
+    loadEvents();
+  });
+
+  // Initial Load
+  loadEvents();
+})();

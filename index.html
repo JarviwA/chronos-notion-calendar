@@ -3,155 +3,116 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta name="theme-color" content="#0F172A">
-  <title>Chronos — Team Shared Calendar</title>
+  <title>Chronos — Minimalist Shared Calendar</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="app-layout">
     <!-- Top Navigation Bar -->
-    <header class="top-bar">
+    <header class="app-header">
       <div class="brand">
-        <div class="brand-badge">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <div class="brand-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="4" width="18" height="18" rx="3" ry="3"></rect>
             <line x1="16" y1="2" x2="16" y2="6"></line>
             <line x1="8" y1="2" x2="8" y2="6"></line>
             <line x1="3" y1="10" x2="21" y2="10"></line>
+            <path d="m9 16 2 2 4-4"></path>
           </svg>
         </div>
-        <div class="brand-text">
+        <div class="brand-info">
           <span class="brand-name">Chronos</span>
-          <span class="brand-sub">Team Cloud Calendar</span>
+          <span class="brand-badge">Shared Cloud</span>
         </div>
       </div>
 
-      <div class="top-actions">
-        <div class="sync-indicator" id="syncStatus">
-          <span class="status-dot"></span>
-          <span class="status-label">Live Sync</span>
+      <div class="header-center">
+        <div class="month-selector">
+          <button id="prevMonthBtn" class="icon-btn" title="Bulan Sebelumnya" aria-label="Bulan Sebelumnya">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          </button>
+          <div class="current-period-wrap">
+            <h1 id="monthYearTitle" class="current-period">Memuat...</h1>
+          </div>
+          <button id="nextMonthBtn" class="icon-btn" title="Bulan Berikutnya" aria-label="Bulan Berikutnya">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </button>
         </div>
+      </div>
 
-        <button class="btn btn-secondary" id="refreshBtn" title="Muat ulang data">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="23 4 23 10 17 10"></polyline>
-            <polyline points="1 20 1 14 7 14"></polyline>
-            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-          </svg>
-          <span class="hide-mobile">Refresh</span>
+      <div class="header-actions">
+        <button id="todayBtn" class="btn btn-ghost">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+          <span>Hari Ini</span>
         </button>
-
-        <button class="btn btn-primary" id="openAddModalBtn">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="12" y1="5" x2="12" y2="19"></line>
-            <line x1="5" y1="12" x2="19" y2="12"></line>
-          </svg>
-          <span>Tambah Agenda</span>
+        <button id="openNewEventBtn" class="btn btn-primary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          <span class="btn-text">Agenda Baru</span>
         </button>
       </div>
     </header>
 
-    <!-- Main Container -->
-    <main class="main-content">
-      <!-- Calendar View Column -->
+    <!-- Filter Bar -->
+    <section class="filter-strip">
+      <div class="filter-scroll">
+        <span class="filter-label">Filter:</span>
+        <button class="filter-chip active" data-category="all">Semua</button>
+        <button class="filter-chip" data-category="Meeting"><span class="chip-dot dot-meeting"></span>Meeting</button>
+        <button class="filter-chip" data-category="Deadline"><span class="chip-dot dot-deadline"></span>Deadline</button>
+        <button class="filter-chip" data-category="Event"><span class="chip-dot dot-event"></span>Event</button>
+        <button class="filter-chip" data-category="Personal"><span class="chip-dot dot-personal"></span>Personal</button>
+      </div>
+      <div class="cloud-indicator" id="cloudIndicator" title="Status Sinkronisasi">
+        <span class="pulse-dot"></span>
+        <span class="cloud-text">Live Sync</span>
+      </div>
+    </section>
+
+    <!-- Main Workspace -->
+    <main class="main-workspace">
+      <!-- Calendar View -->
       <section class="calendar-card">
-        <!-- Month Navigation Controls -->
-        <div class="calendar-header">
-          <div class="month-title-wrap">
-            <h1 class="month-title" id="currentMonthYear">Januari 2026</h1>
-            <span class="month-badge hide-mobile" id="monthBadge">4 Agenda Bulan Ini</span>
-          </div>
-
-          <div class="nav-cluster">
-            <button class="btn-icon" id="prevMonthBtn" aria-label="Bulan sebelumnya">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="15 18 9 12 15 6"></polyline>
-              </svg>
-            </button>
-            <button class="btn btn-today" id="todayBtn">Hari Ini</button>
-            <button class="btn-icon" id="nextMonthBtn" aria-label="Bulan berikutnya">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="9 18 15 12 9 6"></polyline>
-              </svg>
-            </button>
-          </div>
+        <div class="weekday-header">
+          <div>Sen</div>
+          <div>Sel</div>
+          <div>Rab</div>
+          <div>Kam</div>
+          <div>Jum</div>
+          <div class="weekend">Sab</div>
+          <div class="weekend">Min</div>
         </div>
-
-        <!-- Filter Pills Bar -->
-        <div class="filter-bar">
-          <span class="filter-label">Kategori:</span>
-          <div class="filter-pills" id="filterPills">
-            <button class="filter-chip active" data-category="ALL">Semua</button>
-            <button class="filter-chip chip-meeting" data-category="Meeting">
-              <span class="chip-dot"></span>Meeting
-            </button>
-            <button class="filter-chip chip-deadline" data-category="Deadline">
-              <span class="chip-dot"></span>Deadline
-            </button>
-            <button class="filter-chip chip-event" data-category="Event">
-              <span class="chip-dot"></span>Event
-            </button>
-            <button class="filter-chip chip-personal" data-category="Personal">
-              <span class="chip-dot"></span>Personal
-            </button>
-          </div>
-        </div>
-
-        <!-- Days of Week Header -->
-        <div class="calendar-grid-header">
-          <div class="day-col-name sun">Min</div>
-          <div class="day-col-name">Sen</div>
-          <div class="day-col-name">Sel</div>
-          <div class="day-col-name">Rab</div>
-          <div class="day-col-name">Kam</div>
-          <div class="day-col-name">Jum</div>
-          <div class="day-col-name sat">Sab</div>
-        </div>
-
-        <!-- Dynamic Calendar Grid -->
-        <div class="calendar-grid" id="calendarGrid">
-          <!-- Populated by JS -->
+        <div id="calendarGrid" class="calendar-grid">
+          <!-- Calendar cells rendered dynamically -->
         </div>
       </section>
 
-      <!-- Sidebar / Bottom Drawer for Selected Day & Upcoming -->
-      <aside class="sidebar-card">
-        <!-- Selected Day Section -->
-        <div class="sidebar-section">
-          <div class="section-head">
-            <div>
-              <span class="section-kicker" id="selectedDayKicker">AGENDA TANGGAL</span>
-              <h2 class="section-title" id="selectedDayTitle">13 Desember 2026</h2>
-            </div>
-            <button class="btn-sm btn-accent" id="addQuickBtn" title="Tambah di tanggal ini">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                <line x1="12" y1="5" x2="12" y2="19"></line>
-                <line x1="5" y1="12" x2="19" y2="12"></line>
-              </svg>
-              <span>Baru</span>
-            </button>
+      <!-- Sidebar Agenda Panel -->
+      <aside class="agenda-sidebar">
+        <div class="agenda-panel-header">
+          <div>
+            <div class="agenda-panel-subtitle" id="selectedDateSubtitle">Agenda Terpilih</div>
+            <h2 class="agenda-panel-title" id="selectedDateTitle">Hari Ini</h2>
           </div>
-
-          <div class="agenda-list" id="selectedDayList">
-            <!-- Populated by JS -->
-          </div>
+          <button id="addForDateBtn" class="icon-btn-secondary" title="Tambah agenda pada tanggal ini">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          </button>
         </div>
 
-        <!-- Upcoming Section -->
-        <div class="sidebar-section upcoming-section">
-          <div class="section-head">
-            <div>
-              <span class="section-kicker">MENDATANG</span>
-              <h3 class="section-title">Semua Agenda Tim</h3>
-            </div>
-            <span class="count-pill" id="totalCountPill">0</span>
-          </div>
+        <div id="agendaList" class="agenda-list">
+          <!-- Dynamic agenda cards -->
+        </div>
 
-          <div class="agenda-list upcoming-list" id="upcomingList">
-            <!-- Populated by JS -->
+        <div class="sidebar-footer">
+          <div class="stat-box">
+            <span class="stat-number" id="monthEventCount">0</span>
+            <span class="stat-label">Agenda Bulan Ini</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-number" id="totalEventCount">0</span>
+            <span class="stat-label">Total di Cloud</span>
           </div>
         </div>
       </aside>
@@ -159,66 +120,67 @@
   </div>
 
   <!-- Modal Tambah Agenda -->
-  <div class="modal-overlay" id="addModalOverlay">
-    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div id="eventModal" class="modal-overlay" aria-hidden="true">
+    <div class="modal-window">
       <div class="modal-header">
-        <div class="modal-header-text">
-          <h2 id="modalTitle">Tambah Agenda Baru</h2>
-          <p>Tersimpan langsung ke database cloud bersama</p>
+        <div>
+          <h3 class="modal-title">Buat Agenda Baru</h3>
+          <p class="modal-desc">Tersinkronisasi otomatis ke semua perangkat via cloud database.</p>
         </div>
-        <button class="btn-close" id="closeModalBtn" aria-label="Tutup">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
+        <button id="closeModalBtn" class="icon-btn-close" aria-label="Tutup">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
         </button>
       </div>
 
-      <form id="addEventForm" class="modal-form">
+      <form id="eventForm" class="modal-form">
         <div class="form-group">
-          <label for="eventTitle">Judul Agenda <span class="req">*</span></label>
-          <input type="text" id="eventTitle" placeholder="Contoh: Sprint Review & Demo Q4" required autofocus autocomplete="off">
+          <label for="eventTitle">Judul Agenda <span class="required">*</span></label>
+          <input type="text" id="eventTitle" placeholder="Contoh: Sprint Review / Launching Produk" required autocomplete="off">
         </div>
 
         <div class="form-row">
           <div class="form-group">
-            <label for="eventDate">Tanggal <span class="req">*</span></label>
+            <label for="eventDate">Tanggal <span class="required">*</span></label>
             <input type="date" id="eventDate" required>
           </div>
           <div class="form-group">
-            <label for="eventTime">Waktu / Jam</label>
+            <label for="eventTime">Waktu</label>
             <input type="time" id="eventTime" value="09:00">
           </div>
         </div>
 
-        <div class="form-row">
-          <div class="form-group">
-            <label for="eventCategory">Kategori</label>
-            <div class="select-wrapper">
-              <select id="eventCategory">
-                <option value="Meeting">Meeting</option>
-                <option value="Deadline">Deadline</option>
-                <option value="Event">Event</option>
-                <option value="Personal">Personal</option>
-              </select>
-            </div>
-          </div>
-          <div class="form-group">
-            <label for="eventOrganizer">PIC / Penyelenggara</label>
-            <input type="text" id="eventOrganizer" placeholder="Nama / Tim" autocomplete="off">
+        <div class="form-group">
+          <label>Kategori</label>
+          <div class="category-radio-group">
+            <label class="radio-chip">
+              <input type="radio" name="category" value="Meeting" checked>
+              <span class="radio-pill dot-meeting">Meeting</span>
+            </label>
+            <label class="radio-chip">
+              <input type="radio" name="category" value="Deadline">
+              <span class="radio-pill dot-deadline">Deadline</span>
+            </label>
+            <label class="radio-chip">
+              <input type="radio" name="category" value="Event">
+              <span class="radio-pill dot-event">Event</span>
+            </label>
+            <label class="radio-chip">
+              <input type="radio" name="category" value="Personal">
+              <span class="radio-pill dot-personal">Personal</span>
+            </label>
           </div>
         </div>
 
         <div class="form-group">
-          <label for="eventNotes">Catatan / Detail</label>
-          <textarea id="eventNotes" rows="3" placeholder="Tautan meeting, agenda bahasan, atau perlengkapan..."></textarea>
+          <label for="eventNotes">Catatan / Keterangan</label>
+          <textarea id="eventNotes" rows="3" placeholder="Tambahkan link Google Meet, lokasi, agenda bahasan, dll..."></textarea>
         </div>
 
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" id="cancelModalBtn">Batal</button>
-          <button type="submit" class="btn btn-primary" id="saveEventBtn">
-            <span class="btn-label">Simpan ke Kalender</span>
-            <span class="spinner hidden"></span>
+        <div class="modal-actions">
+          <button type="button" id="cancelModalBtn" class="btn btn-ghost">Batal</button>
+          <button type="submit" id="saveEventBtn" class="btn btn-primary">
+            <span class="btn-spinner" id="btnSpinner"></span>
+            <span id="btnSaveText">Simpan ke Cloud</span>
           </button>
         </div>
       </form>
@@ -226,7 +188,7 @@
   </div>
 
   <!-- Toast Notification -->
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="toast">Agenda tersimpan</div>
 
   <script src="app.js"></script>
 </body>
